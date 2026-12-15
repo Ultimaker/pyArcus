@@ -87,8 +87,9 @@ PyObject* PythonMessage::getFieldValue(const gp::FieldDescriptor* field, const s
     }
     case gp::FieldDescriptor::TYPE_BYTES:
     {
-        const std::string data = repeated ? _reflection->GetRepeatedString(*_message, field, *index) : _reflection->GetString(*_message, field);
-        return PyBytes_FromStringAndSize(data.c_str(), data.size());
+        std::string scratch;
+        const std::string& data = repeated ? _reflection->GetRepeatedStringReference(*_message, field, *index, &scratch) : _reflection->GetStringReference(*_message, field, &scratch);
+        return PyBytes_FromStringAndSize(data.data(), data.size());
     }
     case gp::FieldDescriptor::TYPE_STRING:
     {
@@ -193,8 +194,9 @@ void PythonMessage::setFieldValue(const gp::FieldDescriptor* field, PyObject* va
         Py_buffer buffer;
         PyObject_GetBuffer(value, &buffer, PyBUF_SIMPLE);
 
-        std::string const str(reinterpret_cast<char*>(buffer.buf), buffer.len);
-        append ? _reflection->AddString(_message, field, str) : _reflection->SetString(_message, field, str);
+        std::string str(static_cast<const char*>(buffer.buf), static_cast<size_t>(buffer.len));
+        PyBuffer_Release(&buffer);
+        append ? _reflection->AddString(_message, field, std::move(str)) : _reflection->SetString(_message, field, std::move(str));
         break;
     }
     case gp::FieldDescriptor::TYPE_STRING:
